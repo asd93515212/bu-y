@@ -35,6 +35,7 @@ small{color:var(--mute);font-size:13px}.late{color:var(--late)}.soon{color:var(-
 <textarea id="names" rows="3" placeholder="商品名稱，一行一個（例：手機殼 x3）"></textarea>
 <select id="src"><option>蝦皮</option><option>賣貨便</option><option>其他</option></select>
 <input id="no" placeholder="訂單編號／買家（可不填）">
+<label><input id="rec" type="date" aria-label="記錄日期"><small>↑ 記錄日期</small></label>
 <label><input id="due" type="date" aria-label="出貨期限"><small>↑ 出貨期限</small></label>
 <textarea id="note" rows="2" placeholder="備註：顧客姓名、通路、需求"></textarea>
 <button class="main" id="add">加入清單</button>
@@ -48,7 +49,9 @@ small{color:var(--mute);font-size:13px}.late{color:var(--late)}.soon{color:var(-
 const KEY='restock-v1',S=['待購買','已購買'];
 const $=id=>document.getElementById(id);
 let data=[],view='home',filter='s0',arm=null,locked=false;
-const fix=x=>{if(x.s>1)x.s=1;if(x.src=='虾皮')x.src='蝦皮';if(x.src=='卖货便')x.src='賣貨便';return x};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const md=d=>+d.slice(5,7)+'/'+ +d.slice(8);
+const fix=x=>{if(!x.rec&&parseInt(x.id))x.rec=ymd(new Date(parseInt(x.id)));if(x.s>1)x.s=1;if(x.src=='虾皮')x.src='蝦皮';if(x.src=='卖货便')x.src='賣貨便';return x};
 try{data=(JSON.parse(localStorage.getItem(KEY))||[]).map(fix)}catch(e){locked=true;$('msg').textContent='讀取資料失敗，請先還原備份。'}
 function save(){if(locked)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -63,21 +66,24 @@ function render(){
  const q=$('q').value.trim().toLowerCase();
  $('list').innerHTML=data.filter(F[filter][1]).filter(x=>(x.name+x.no+x.src+(x.note||'')).toLowerCase().includes(q)).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>{
   const n=days(x.due),c=x.s?'':n<=0?'late':n<=2?'soon':'',left=x.s?'':n<0?'逾期'+-n+'天':n==0?'今天':'剩'+n+'天';
-  return `<div class="card item"><div class="top"><b style="font-size:18px">${esc(x.name)}</b><small class="${c}">${+x.due.slice(5,7)}/${+x.due.slice(8)} ${left}</small></div><small>${esc(x.src)} ${esc(x.no)}</small>
+  return `<div class="card item"><div class="top"><b style="font-size:18px">${esc(x.name)}</b><small class="${c}">${+x.due.slice(5,7)}/${+x.due.slice(8)} ${left}</small></div><small>${esc(x.src)} ${esc(x.no)}</small><br><small>${x.rec?'記錄 '+md(x.rec):''}${x.s&&x.buy?' ・ 已購買 '+md(x.buy):''}</small>
+  ${x.s?`<label class="row"><small>購買日期</small><input type="date" data-buy="${x.id}" value="${esc(x.buy||'')}"></label>`:''}
   <textarea rows="2" data-note="${x.id}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(x.note||'')}</textarea>
   <div class="row"><select data-id="${x.id}" aria-label="狀態">${S.map((s,i)=>`<option value="${i}" ${i==x.s?'selected':''}>${s}</option>`).join('')}</select><button data-del="${x.id}">${arm==x.id?'確認刪除':'刪除'}</button></div></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
 }
 const go=(v,f)=>{view=v;if(f)filter=f;arm=null;$('q').value='';$('msg').textContent='';render();scrollTo(0,0)};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)t=='home'?go('home'):go('list',t)};
 $('home').onclick=e=>{const b=e.target.closest('[data-f]');if(b)go('list',b.dataset.f)};
-$('new').onclick=()=>go('form');
+$('new').onclick=()=>{$('rec').value=ymd(new Date());go('form')};
 $('add').onclick=()=>{
  const lines=$('names').value.split('\n').map(s=>s.trim()).filter(Boolean),due=$('due').value;
  if(!lines.length||!due){$('msg').textContent='請填商品名稱和出貨期限';return}
- lines.forEach((name,i)=>data.push({id:Date.now()+'-'+i,name,src:$('src').value,no:$('no').value.trim(),due,s:0,note:$('note').value.trim()}));
+ lines.forEach((name,i)=>data.push({id:Date.now()+'-'+i,name,src:$('src').value,no:$('no').value.trim(),due,rec:$('rec').value||ymd(new Date()),s:0,note:$('note').value.trim()}));
  save();$('names').value=$('no').value=$('note').value='';go('list','s0')};
 $('list').oninput=e=>{const x=data.find(x=>x.id==e.target.dataset.note);if(x){x.note=e.target.value;save()}};
-$('list').onchange=e=>{const x=data.find(x=>x.id==e.target.dataset.id);if(x){x.s=+e.target.value;save();render()}};
+$('list').onchange=e=>{const d=e.target.dataset,x=data.find(x=>x.id==(d.id||d.buy));if(!x)return;
+ if(d.buy)x.buy=e.target.value;else{x.s=+e.target.value;if(x.s)x.buy=ymd(new Date());else delete x.buy}
+ save();render()};
 $('list').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(arm==id){data=data.filter(x=>x.id!=id);save();arm=null}else arm=id;render()};
 $('q').oninput=render;
 $('bak').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='訂購表備份.json';a.click()};
