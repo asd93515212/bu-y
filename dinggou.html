@@ -23,7 +23,8 @@ nav button.on{background:var(--card);color:var(--fg)}
 .card span{display:block;color:var(--mute);font-size:14px}.card b{font-size:26px}
 .main{display:block;width:100%;background:var(--go);color:#0b1d1b;font-weight:700;padding:16px;margin-top:16px;border-radius:16px}
 .item{margin-top:12px}.item .top{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
-small{color:var(--mute);font-size:13px}.late{color:var(--late)}.soon{color:var(--soon)}
+small{color:var(--mute);font-size:13px}.row .pick{flex:3;display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}.pick input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--go)}
+.late{color:var(--late)}.soon{color:var(--soon)}
 .row{display:flex;gap:8px;align-items:center;margin-top:8px}.row>*{flex:1;margin:0}
 [hidden]{display:none!important}
 </style>
@@ -56,7 +57,8 @@ try{data=(JSON.parse(localStorage.getItem(KEY))||[]).map(fix)}catch(e){locked=tr
 function save(){if(locked)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function days(d){const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00')-t)/864e5)}
-const F={today:['今天到期',x=>!x.s&&days(x.due)==0],late:['已逾期',x=>!x.s&&days(x.due)<0],soon:['2天內到期',x=>!x.s&&days(x.due)>0&&days(x.due)<=2],s0:['待購買',x=>x.s==0],s1:['已購買',x=>x.s==1]};
+const gid=x=>String(x.id).split('-')[0];
+const F={today:['今天到期',x=>!x.s&&days(x.due)==0],late:['已逾期',x=>!x.s&&days(x.due)<0],soon:['2天內到期',x=>!x.s&&days(x.due)>0&&days(x.due)<=2],s0:['待購買',x=>x.s==0],s1:['已購買',x=>!data.some(y=>gid(y)==gid(x)&&!y.s)]};
 const count=k=>data.filter(F[k][1]).length;
 const UP=KEY+'-upto';let upto='';try{upto=localStorage.getItem(UP)||''}catch(e){}
 if(upto.length==10)upto+='T23:59';
@@ -68,12 +70,14 @@ function render(){
  $('home').hidden=$('tools').hidden=view!='home';$('form').hidden=view!='form';$('listbox').hidden=view!='list';$('new').hidden=view=='form';
  $('home').innerHTML=upCard()+`<div class="big">還沒買<b>${count('s0')} 項</b></div><div class="grid">${Object.keys(F).map(k=>`<button class="card" data-f="${k}"><span>${F[k][0]}</span><b>${count(k)} 項</b></button>`).join('')}</div>`;
  const q=$('q').value.trim().toLowerCase();
- $('list').innerHTML=data.filter(F[filter][1]).filter(x=>(x.name+x.no+x.src+(x.note||'')).toLowerCase().includes(q)).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>{
-  const n=days(x.due),c=x.s?'':n<=0?'late':n<=2?'soon':'',left=x.s?'':n<0?'逾期'+-n+'天':n==0?'今天':'剩'+n+'天';
-  return `<div class="card item"><div class="top"><b style="font-size:18px">${esc(x.name)}</b><small class="${c}">${+x.due.slice(5,7)}/${+x.due.slice(8)} ${left}</small></div><small>${esc(x.src)} ${esc(x.no)}</small><br><small>${x.rec?'記錄 '+md(x.rec):''}${x.s&&x.buy?' ・ 已購買 '+md(x.buy):''}</small>
-  ${x.s?`<label class="row"><small>購買日期</small><input type="date" data-buy="${x.id}" value="${esc(x.buy||'')}"></label>`:''}
-  <textarea rows="2" data-note="${x.id}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(x.note||'')}</textarea>
-  <div class="row"><select data-id="${x.id}" aria-label="狀態">${S.map((s,i)=>`<option value="${i}" ${i==x.s?'selected':''}>${s}</option>`).join('')}</select><button data-del="${x.id}">${arm==x.id?'確認刪除':'刪除'}</button></div></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
+ const G={};data.forEach(x=>(G[gid(x)]=G[gid(x)]||[]).push(x));
+ $('list').innerHTML=Object.entries(G).filter(([g,a])=>a.some(F[filter][1])&&a.some(x=>(x.name+x.no+x.src+(x.note||'')).toLowerCase().includes(q))).sort((a,b)=>a[1][0].due.localeCompare(b[1][0].due)).map(([g,a])=>{
+  const f=a[0],todo=a.filter(x=>!x.s).length,n=days(f.due),c=!todo?'':n<=0?'late':n<=2?'soon':'',left=!todo?'':n<0?'逾期'+-n+'天':n==0?'今天':'剩'+n+'天';
+  const note=[...new Set(a.map(x=>x.note).filter(Boolean))].join('\n');
+  return `<div class="card item"><div class="top"><b>${esc(f.src)} ${esc(f.no)}</b><small class="${c}">${+f.due.slice(5,7)}/${+f.due.slice(8)} ${left}</small></div>
+  <small class="${todo&&todo<a.length?'soon':''}">共 ${a.length} 項，${todo?'還差 '+todo+' 項沒買':'全部買齊'}${f.rec?' ・ 記錄 '+md(f.rec):''}</small>
+  ${a.map(x=>`<div class="row"><label class="pick"><input type="checkbox" data-id="${x.id}" ${x.s?'checked':''}><span>${esc(x.name)}</span></label><button data-del="${x.id}">${arm==x.id?'確認刪除':'刪除'}</button></div>${x.s?`<label class="row"><small>購買日期</small><input type="date" data-buy="${x.id}" value="${esc(x.buy||'')}"></label>`:''}`).join('')}
+  <textarea rows="2" data-note="${g}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(note)}</textarea></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
 }
 const go=(v,f)=>{view=v;if(f)filter=f;arm=null;$('q').value='';$('msg').textContent='';render();scrollTo(0,0)};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)t=='home'?go('home'):go('list',t)};
@@ -85,9 +89,9 @@ $('add').onclick=()=>{
  if(!lines.length||!due){$('msg').textContent='請填商品名稱和出貨期限';return}
  lines.forEach((name,i)=>data.push({id:Date.now()+'-'+i,name,src:$('src').value,no:$('no').value.trim(),due,rec:$('rec').value||ymd(new Date()),s:0,note:$('note').value.trim()}));
  save();$('names').value=$('no').value=$('note').value='';go('list','s0')};
-$('list').oninput=e=>{const x=data.find(x=>x.id==e.target.dataset.note);if(x){x.note=e.target.value;save()}};
+$('list').oninput=e=>{const g=e.target.dataset.note;if(g){data.forEach(x=>{if(gid(x)==g)x.note=e.target.value});save()}};
 $('list').onchange=e=>{const d=e.target.dataset,x=data.find(x=>x.id==(d.id||d.buy));if(!x)return;
- if(d.buy)x.buy=e.target.value;else{x.s=+e.target.value;if(x.s)x.buy=ymd(new Date());else delete x.buy}
+ if(d.buy)x.buy=e.target.value;else{x.s=e.target.checked?1:0;if(x.s)x.buy=ymd(new Date());else delete x.buy}
  save();render()};
 $('list').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(arm==id){data=data.filter(x=>x.id!=id);save();arm=null}else arm=id;render()};
 $('q').oninput=render;
