@@ -34,7 +34,7 @@ small{color:var(--mute);font-size:13px}.row .pick{flex:3;display:flex;gap:10px;a
 <section id="home"></section>
 <section id="form" hidden>
 <textarea id="names" rows="3" placeholder="商品名稱，一行一個（例：手機殼 x3）"></textarea>
-<select id="src"><option>蝦皮</option><option>賣貨便</option><option>其他</option></select>
+<select id="src"><option>蝦皮</option><option>賣貨便1</option><option>賣貨便2</option><option>其他</option></select>
 <input id="no" placeholder="訂單編號／買家（可不填）">
 <label><input id="rec" type="date" aria-label="記錄日期"><small>↑ 記錄日期</small></label>
 <label><input id="due" type="date" aria-label="出貨期限"><small>↑ 出貨期限</small></label>
@@ -46,7 +46,7 @@ small{color:var(--mute);font-size:13px}.row .pick{flex:3;display:flex;gap:10px;a
 <div id="tools"><div class="row" style="margin-top:24px"><button id="bak">備份</button><button id="res">還原</button></div></div>
 <input id="file" type="file" accept=".json" hidden>
 <p><small id="msg"></small></p>
-<p><small>版本 2</small></p>
+<p><small>版本 3</small></p>
 <script>
 const KEY='restock-v1',S=['待購買','已購買'];
 const $=id=>document.getElementById(id);
@@ -62,10 +62,11 @@ const gid=x=>x.g||String(x.id).split('-')[0];
 let pick=null;
 const F={today:['今天到期',x=>!x.s&&days(x.due)==0],late:['已逾期',x=>!x.s&&days(x.due)<0],soon:['2天內到期',x=>!x.s&&days(x.due)>0&&days(x.due)<=2],s0:['待購買',x=>x.s==0],s1:['已購買',x=>!data.some(y=>gid(y)==gid(x)&&!y.s)]};
 const count=k=>data.filter(F[k][1]).length;
-const UP=KEY+'-upto';let upto='';try{upto=localStorage.getItem(UP)||''}catch(e){}
-if(upto.length==10)upto+='T23:59';
-function setUp(v){if(v.length==10)v+='T23:59';upto=v;try{localStorage.setItem(UP,v)}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
-function upCard(){const day=upto.slice(0,10),n=upto?-days(day):0,at=upto?md(day)+' '+upto.slice(11,16):'';return `<label class="card" style="display:block;margin-top:16px"><span>訂單已記到什麼時間</span><input id="upto" type="datetime-local" value="${esc(upto)}"><small class="${n>0?'soon':''}">${!upto?'點上面選日期和時間':n>0?at+' 之後的訂單要補記（已隔 '+n+' 天）':'已記到 '+at}</small></label>`}
+const UP=KEY+'-upto',AC=['賣貨便1','賣貨便2','蝦皮'];let upto={};
+const readUp=v=>typeof v=='object'&&v?v:v?{'賣貨便1':v.length==10?v+'T23:59':v}:{};
+try{const v=localStorage.getItem(UP)||'';upto=readUp(v[0]=='{'?JSON.parse(v):v)}catch(e){}
+function saveUp(){try{localStorage.setItem(UP,JSON.stringify(upto))}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
+function upCard(){return AC.map(k=>{const v=upto[k]||'',day=v.slice(0,10),n=v?-days(day):0,at=v?md(day)+' '+v.slice(11,16):'';return `<label class="card" style="display:block;margin-top:12px"><span>${k} 訂單已記到</span><input data-up="${k}" type="datetime-local" value="${esc(v)}"><small class="${n>0?'soon':''}">${!v?'點上面選日期和時間':n>0?at+' 之後要補記（已隔 '+n+' 天）':'已記到 '+at}</small></label>`}).join('')}
 function render(){
  const cur=view=='home'?'home':view=='list'&&filter=='s1'?'s1':view=='list'?'s0':'';
  $('tabs').innerHTML=[['home','總覽'],['s0','待購買'],['s1','已購買']].map(([k,n])=>`<button data-t="${k}" class="${k==cur?'on':''}">${n}</button>`).join('');
@@ -79,12 +80,13 @@ function render(){
   return `<div class="card item"><div class="top"><b>${esc(f.src)} ${esc(f.no)}</b><small class="${c}">${+f.due.slice(5,7)}/${+f.due.slice(8)} ${left}</small></div>
   <small class="${todo&&todo<a.length?'soon':''}">共 ${a.length} 項，${todo?'還差 '+todo+' 項沒買':'全部買齊'}${f.rec?' ・ 記錄 '+md(f.rec):''}</small>
   ${a.map(x=>`<div class="row"><label class="pick"><input type="checkbox" data-id="${x.id}" ${x.s?'checked':''}><span>${esc(x.name)}</span></label><button data-del="${x.id}">${arm==x.id?'確認刪除':'刪除'}</button></div>${x.s?`<label class="row"><small>購買日期</small><input type="date" data-buy="${x.id}" value="${esc(x.buy||'')}"></label>`:''}`).join('')}
+  <select data-src="${g}" aria-label="帳號">${[...new Set([f.src,...AC,'其他'])].map(k=>`<option ${k==f.src?'selected':''}>${esc(k)}</option>`).join('')}</select>
   <textarea rows="2" data-note="${g}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(note)}</textarea><button class="row" style="width:100%" data-merge="${g}">${pick==null?'合併訂單':pick==g?'取消合併':'併到這一張'}</button></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
 }
 const go=(v,f)=>{view=v;if(f)filter=f;arm=null;pick=null;$('q').value='';$('msg').textContent='';render();scrollTo(0,0)};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)t=='home'?go('home'):go('list',t)};
 $('home').onclick=e=>{const b=e.target.closest('[data-f]');if(b)go('list',b.dataset.f)};
-$('home').onchange=e=>{if(e.target.id=='upto'){setUp(e.target.value);render()}};
+$('home').onchange=e=>{const k=e.target.dataset.up;if(k){upto[k]=e.target.value;saveUp();render()}};
 $('new').onclick=()=>{$('rec').value=ymd(new Date());go('form')};
 $('add').onclick=()=>{
  const lines=$('names').value.split('\n').map(s=>s.trim()).filter(Boolean),due=$('due').value;
@@ -92,7 +94,8 @@ $('add').onclick=()=>{
  lines.forEach((name,i)=>data.push({id:Date.now()+'-'+i,name,src:$('src').value,no:$('no').value.trim(),due,rec:$('rec').value||ymd(new Date()),s:0,note:$('note').value.trim()}));
  save();$('names').value=$('no').value=$('note').value='';go('list','s0')};
 $('list').oninput=e=>{const g=e.target.dataset.note;if(g){data.forEach(x=>{if(gid(x)==g)x.note=e.target.value});save()}};
-$('list').onchange=e=>{const d=e.target.dataset,x=data.find(x=>x.id==(d.id||d.buy));if(!x)return;
+$('list').onchange=e=>{const d=e.target.dataset;if(d.src){data.forEach(x=>{if(gid(x)==d.src)x.src=e.target.value});save();render();return}
+ const x=data.find(x=>x.id==(d.id||d.buy));if(!x)return;
  if(d.buy)x.buy=e.target.value;else{x.s=e.target.checked?1:0;if(x.s)x.buy=ymd(new Date());else delete x.buy}
  save();render()};
 $('list').onclick=e=>{const m=e.target.dataset.merge;if(m){if(pick==null){pick=m;$('msg').textContent='請到同一位顧客的另一張卡片，按「併到這一張」'}else{if(pick!=m)merge(pick,m);pick=null;$('msg').textContent=''}render();return}
@@ -102,7 +105,7 @@ $('q').oninput=render;
 $('bak').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({items:data,upto})],{type:'application/json'}));a.download='訂購表備份.json';a.click()};
 $('res').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text()),d=Array.isArray(j)?j:j.items;if(!Array.isArray(d)||!d.every(x=>x.id&&x.name&&x.due))throw 0;
- const m=new Map(data.map(x=>[x.id,x]));d.forEach(x=>m.set(x.id,fix(x)));data=[...m.values()];locked=false;save();if(j.upto)setUp(j.upto);render();$('msg').textContent='已還原'}catch(_){$('msg').textContent='這個檔案不是訂購表備份'}e.target.value=''};
+ const m=new Map(data.map(x=>[x.id,x]));d.forEach(x=>m.set(x.id,fix(x)));data=[...m.values()];locked=false;save();if(j.upto){upto=readUp(j.upto);saveUp()}render();$('msg').textContent='已還原'}catch(_){$('msg').textContent='這個檔案不是訂購表備份'}e.target.value=''};
 render();
 </script>
 </body>
