@@ -46,6 +46,7 @@ small{color:var(--mute);font-size:13px}.row .pick{flex:3;display:flex;gap:10px;a
 <div id="tools"><div class="row" style="margin-top:24px"><button id="bak">備份</button><button id="res">還原</button></div></div>
 <input id="file" type="file" accept=".json" hidden>
 <p><small id="msg"></small></p>
+<p><small>版本 2</small></p>
 <script>
 const KEY='restock-v1',S=['待購買','已購買'];
 const $=id=>document.getElementById(id);
@@ -57,7 +58,8 @@ try{data=(JSON.parse(localStorage.getItem(KEY))||[]).map(fix)}catch(e){locked=tr
 function save(){if(locked)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function days(d){const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00')-t)/864e5)}
-const gid=x=>String(x.id).split('-')[0];
+const gid=x=>x.g||String(x.id).split('-')[0];
+let pick=null;
 const F={today:['今天到期',x=>!x.s&&days(x.due)==0],late:['已逾期',x=>!x.s&&days(x.due)<0],soon:['2天內到期',x=>!x.s&&days(x.due)>0&&days(x.due)<=2],s0:['待購買',x=>x.s==0],s1:['已購買',x=>!data.some(y=>gid(y)==gid(x)&&!y.s)]};
 const count=k=>data.filter(F[k][1]).length;
 const UP=KEY+'-upto';let upto='';try{upto=localStorage.getItem(UP)||''}catch(e){}
@@ -77,9 +79,9 @@ function render(){
   return `<div class="card item"><div class="top"><b>${esc(f.src)} ${esc(f.no)}</b><small class="${c}">${+f.due.slice(5,7)}/${+f.due.slice(8)} ${left}</small></div>
   <small class="${todo&&todo<a.length?'soon':''}">共 ${a.length} 項，${todo?'還差 '+todo+' 項沒買':'全部買齊'}${f.rec?' ・ 記錄 '+md(f.rec):''}</small>
   ${a.map(x=>`<div class="row"><label class="pick"><input type="checkbox" data-id="${x.id}" ${x.s?'checked':''}><span>${esc(x.name)}</span></label><button data-del="${x.id}">${arm==x.id?'確認刪除':'刪除'}</button></div>${x.s?`<label class="row"><small>購買日期</small><input type="date" data-buy="${x.id}" value="${esc(x.buy||'')}"></label>`:''}`).join('')}
-  <textarea rows="2" data-note="${g}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(note)}</textarea></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
+  <textarea rows="2" data-note="${g}" aria-label="備註" placeholder="備註：顧客姓名、通路、需求">${esc(note)}</textarea><button class="row" style="width:100%" data-merge="${g}">${pick==null?'合併訂單':pick==g?'取消合併':'併到這一張'}</button></div>`}).join('')||'<p><small>這裡還沒有商品</small></p>';
 }
-const go=(v,f)=>{view=v;if(f)filter=f;arm=null;$('q').value='';$('msg').textContent='';render();scrollTo(0,0)};
+const go=(v,f)=>{view=v;if(f)filter=f;arm=null;pick=null;$('q').value='';$('msg').textContent='';render();scrollTo(0,0)};
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)t=='home'?go('home'):go('list',t)};
 $('home').onclick=e=>{const b=e.target.closest('[data-f]');if(b)go('list',b.dataset.f)};
 $('home').onchange=e=>{if(e.target.id=='upto'){setUp(e.target.value);render()}};
@@ -93,7 +95,9 @@ $('list').oninput=e=>{const g=e.target.dataset.note;if(g){data.forEach(x=>{if(gi
 $('list').onchange=e=>{const d=e.target.dataset,x=data.find(x=>x.id==(d.id||d.buy));if(!x)return;
  if(d.buy)x.buy=e.target.value;else{x.s=e.target.checked?1:0;if(x.s)x.buy=ymd(new Date());else delete x.buy}
  save();render()};
-$('list').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(arm==id){data=data.filter(x=>x.id!=id);save();arm=null}else arm=id;render()};
+$('list').onclick=e=>{const m=e.target.dataset.merge;if(m){if(pick==null){pick=m;$('msg').textContent='請到同一位顧客的另一張卡片，按「併到這一張」'}else{if(pick!=m)merge(pick,m);pick=null;$('msg').textContent=''}render();return}
+ const id=e.target.dataset.del;if(!id)return;if(arm==id){data=data.filter(x=>x.id!=id);save();arm=null}else arm=id;render()};
+function merge(from,to){const a=data.filter(x=>gid(x)==from||gid(x)==to),due=a.map(x=>x.due).sort()[0],note=[...new Set(a.map(x=>x.note).filter(Boolean))].join('\n');a.forEach(x=>{x.g=to;x.due=due;x.note=note});save()}
 $('q').oninput=render;
 $('bak').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({items:data,upto})],{type:'application/json'}));a.download='訂購表備份.json';a.click()};
 $('res').onclick=()=>$('file').click();
