@@ -59,8 +59,9 @@ function days(d){const t=new Date();t.setHours(0,0,0,0);return Math.round((new D
 const F={today:['今天到期',x=>!x.s&&days(x.due)==0],late:['已逾期',x=>!x.s&&days(x.due)<0],soon:['2天內到期',x=>!x.s&&days(x.due)>0&&days(x.due)<=2],s0:['待購買',x=>x.s==0],s1:['已購買',x=>x.s==1]};
 const count=k=>data.filter(F[k][1]).length;
 const UP=KEY+'-upto';let upto='';try{upto=localStorage.getItem(UP)||''}catch(e){}
-function setUp(v){upto=v;try{localStorage.setItem(UP,v)}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
-function upCard(){const n=upto?-days(upto):0;return `<label class="card" style="display:block;margin-top:16px"><span>訂單已記到哪一天</span><input id="upto" type="date" value="${esc(upto)}"><small class="${n>0?'soon':''}">${!upto?'點上面選日期':n>0?md(upto)+' 之後還有 '+n+' 天要補記':'已記到 '+md(upto)}</small></label>`}
+if(upto.length==10)upto+='T23:59';
+function setUp(v){if(v.length==10)v+='T23:59';upto=v;try{localStorage.setItem(UP,v)}catch(e){$('msg').textContent='儲存失敗，請馬上備份。'}}
+function upCard(){const day=upto.slice(0,10),n=upto?-days(day):0,at=upto?md(day)+' '+upto.slice(11,16):'';return `<label class="card" style="display:block;margin-top:16px"><span>訂單已記到什麼時間</span><input id="upto" type="datetime-local" value="${esc(upto)}"><small class="${n>0?'soon':''}">${!upto?'點上面選日期和時間':n>0?at+' 之後的訂單要補記（已隔 '+n+' 天）':'已記到 '+at}</small></label>`}
 function render(){
  const cur=view=='home'?'home':view=='list'&&filter=='s1'?'s1':view=='list'?'s0':'';
  $('tabs').innerHTML=[['home','總覽'],['s0','待購買'],['s1','已購買']].map(([k,n])=>`<button data-t="${k}" class="${k==cur?'on':''}">${n}</button>`).join('');
